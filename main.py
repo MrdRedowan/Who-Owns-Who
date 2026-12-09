@@ -18,7 +18,7 @@ STATE = joblib.load(ROOT / "model" / "preprocess.joblib")
 # XGBoost is stored in its own format, which is portable between Windows and Linux.
 MODEL = XGBClassifier()
 MODEL.load_model(ROOT / "model" / "xgboost.json")
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 app = FastAPI(title="Who Owns Who?", version=VERSION)
 
 
