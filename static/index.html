@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who Owns Who?</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0f1a;--panel:#131a2b;--line:#2a3452;--text:#e8ecf5;--muted:#9aa6c0;--cyan:#00e5ff;--pink:#ff4da6}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif;padding:32px 20px}
+main{max-width:920px;margin:auto}
+h1{font-size:2.4rem;line-height:1.1}
+p{color:var(--muted)}
+.wrap{display:grid;grid-template-columns:1fr 260px;gap:32px;margin-top:28px;align-items:start}
+form{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{font-size:.9rem;color:var(--muted)}
+input,select{width:100%;margin-top:4px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font:inherit}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button{grid-column:1/-1;padding:13px;border:0;border-radius:10px;background:var(--cyan);color:var(--bg);font:inherit;font-weight:700;cursor:pointer}
+aside{position:sticky;top:24px;text-align:center}
+.phone{position:relative;width:170px;height:320px;margin:auto;border:6px solid var(--line);border-radius:32px;background:var(--panel);overflow:hidden}
+#fill{position:absolute;bottom:0;width:100%;height:0;background:var(--cyan);transition:height .6s,background .6s}
+#mark{position:absolute;width:100%;border-top:2px dashed var(--text);bottom:53%}
+#pct{position:absolute;top:24px;width:100%;font-size:2.6rem;font-weight:700}
+#verdict{margin:14px 0 4px;font-size:1.25rem;color:var(--text)}
+footer{margin-top:28px;font-size:.85rem;color:var(--muted)}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px;color:var(--muted)}
+.facts div{background:var(--panel);border-radius:14px;padding:16px}
+.facts b{display:block;font-size:1.4rem;color:var(--cyan)}
+details{margin-top:18px}summary{cursor:pointer}details p{margin-top:10px;max-width:70ch}
+@media(max-width:700px){.facts{grid-template-columns:1fr}.wrap{grid-template-columns:1fr}aside{position:static}}
+@media(max-width:420px){form{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){#fill{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Who Owns Who?</h1>
+<p>You or your phone? Answer 10 questions about a typical day.</p>
+<div class="wrap">
+<form id="form"></form>
+<aside aria-live="polite">
+<div class="phone"><div id="fill"></div><div id="mark"></div><div id="pct">–</div></div>
+<p id="verdict">Your result appears here</p>
+<p id="note">The dashed line is the cut-off.</p>
+</aside>
+</div>
+<section class="facts">
+<div><b>553,095</b>records used for training, with 138,274 unseen ones kept for testing.</div>
+<div><b>22 models</b>competed. A single XGBoost beat a team of five.</div>
+<div><b>Daily screen time</b>matters most, followed by weekend screen time and social media.</div>
+</section>
+<details>
+<summary>About this model</summary>
+<p>In the data, the typical addicted record shows about 9 hours of daily screen time, against about 5 for the rest.</p>
+<p>On the full 18-column test, the model caught 92.6% of addicted cases. This app asks for 10 of those inputs.</p>
+<p>Student ML demo on likely synthetic data.</p>
+</details>
+<footer id="build"></footer>
+</main>
+<script>
+const fields = [
+ ["daily_screen_time_hours","Daily screen time (hours)",0.5,15,0.1,7],
+ ["weekend_screen_time","Weekend screen time (hours)",0.5,18,0.1,9],
+ ["social_media_hours","Social media (hours)",0,8,0.1,2.5],
+ ["work_study_hours","Work or study on phone (hours)",0,6,0.1,2],
+ ["gaming_hours","Gaming (hours)",0,4,0.1,1],
+ ["sleep_hours","Sleep (hours)",4.5,9,0.1,7],
+ ["notifications_per_day","Notifications per day",20,250,1,140],
+ ["app_opens_per_day","App opens per day",15,180,1,100],
+ ["age","Age",18,35,1,23]];
+const form = document.getElementById("form");
+const $ = id => document.getElementById(id);
+for (const [id,label,min,max,step,value] of fields)
+  form.insertAdjacentHTML("beforeend",`<label>${label}<input name="${id}" type="number" min="${min}" max="${max}" step="${step}" value="${value}" required></label>`);
+form.insertAdjacentHTML("beforeend",`<label>Gender<select name="gender"><option>Female</option><option>Male</option><option>Other</option></select></label><button>Check my usage</button>`);
+form.onsubmit = async e => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(form));
+  for (const [id] of fields) body[id] = Number(body[id]);
+  $("verdict").textContent = "Checking…";
+  try {
+    const res = await fetch("/predict",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    if (!res.ok) throw new Error();
+    const r = await res.json();
+    $("fill").style.height = r.probability*100+"%";
+    $("fill").style.background = r.addicted ? "var(--pink)" : "var(--cyan)";
+    $("mark").style.bottom = r.threshold*100+"%";
+    $("pct").textContent = Math.round(r.probability*100)+"%";
+    $("verdict").textContent = r.addicted ? "Likely addicted" : "Not likely addicted";
+    $("note").textContent = `Cut-off is ${Math.round(r.threshold*100)}%.`;
+  } catch { $("verdict").textContent = "No result. Check your values and try again."; }
+};
+fetch("/health").then(r=>r.json()).then(h=>$("build").textContent=`Version ${h.version}, commit ${h.commit}`);
+</script>
+</body>
+</html>
